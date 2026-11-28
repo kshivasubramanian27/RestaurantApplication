@@ -158,5 +158,17 @@ namespace RestaurantApplicationAPI.Repository
                 return ServiceResult<string>.FailureResult(exception.ToString(), ServiceResultStatus.Error);
             }
         }
+
+        public async Task<IList<string>> GetRoleIdsByPermissionIdAsync(Guid permissionId)
+        {
+            try
+            {
+                return await _context.RolePermissions.Where(rp => rp.PermissionId == permissionId).Select(rp => rp.RoleId).Distinct().ToListAsync();
+            }
+            catch (Exception exception)
+            {
+                return null;
+            }
+        }
     }
 }

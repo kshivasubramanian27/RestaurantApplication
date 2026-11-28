@@ -10,13 +10,23 @@ namespace RestaurantApplicationAPI.Services
     {
         private readonly IUserRepository _userRepository;
 
-        public UsersService(IUserRepository userRepository)
+        private readonly ICacheService _cacheService;
+
+        public UsersService(IUserRepository userRepository, ICacheService cacheService)
         {
             _userRepository = userRepository;
+            _cacheService = cacheService;
         }
 
         public async Task<IList<UsersDTO>> GetAllUsers()
         {
+            var cachedKey = CachedKeys.AllUsers;
+
+            var cachedData = await _cacheService.GetAsync<IList<UsersDTO>>(cachedKey);
+
+            if (cachedData is not null)
+                return cachedData;
+
             var allUsers = await _userRepository.GetAllUsersAsync();
 
             var usersDTO = new List<UsersDTO>();
@@ -38,6 +48,8 @@ namespace RestaurantApplicationAPI.Services
                     Roles = roles
                 });
             }
+
+            await _cacheService.SetAsync(cachedKey, usersDTO);
 
             return usersDTO;
         }
@@ -86,16 +98,25 @@ namespace RestaurantApplicationAPI.Services
                 return (false, errors);
             }
 
+            await _cacheService.RemoveAsync(CachedKeys.AllUsers);
+
             return (true, string.Empty);
         }
 
         public async Task<UsersDTO> GetUserByIdAsync(string userId)
         {
+            var cachedKey = CachedKeys.UserDetails(userId);
+
+            var cachedData = await _cacheService.GetAsync<UsersDTO>(cachedKey);
+
+            if (cachedData is not null)
+                return cachedData;
+
             var user = await _userRepository.GetUserByIdAsync(userId);
 
             var userRole = await _userRepository.GetRoleByUsernameAsync(user);
 
-            return new UsersDTO
+            var usersDTO =  new UsersDTO
             {
                 Id = user.Id ?? string.Empty,
                 Username = user.UserName ?? string.Empty,
@@ -107,6 +128,10 @@ namespace RestaurantApplicationAPI.Services
                 IsActive = user.IsActive,
                 Roles = userRole
             };
+
+            await _cacheService.SetAsync(cachedKey, usersDTO);
+
+            return usersDTO;
         }
 
         public async Task<(bool Success, string Error)> UpdateUserAsync(UpdateUserDTO request, string currentUserId)
@@ -192,6 +217,9 @@ namespace RestaurantApplicationAPI.Services
                 }
             }
 
+            await _cacheService.RemoveAsync(CachedKeys.AllUsers);
+            await _cacheService.RemoveAsync(CachedKeys.UserDetails(request.Id));
+
             return (true, string.Empty);
         }
 
@@ -242,6 +270,9 @@ namespace RestaurantApplicationAPI.Services
 
                 return (false, error);
             }
+
+            await _cacheService.RemoveAsync(CachedKeys.AllUsers);
+            await _cacheService.RemoveAsync(CachedKeys.UserDetails(userId));
 
             return (true, null);
         }

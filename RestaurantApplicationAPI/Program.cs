@@ -38,6 +38,17 @@ builder.Services.AddSwaggerGen(options =>
         });
 });
 
+var redisConnection = builder.Configuration["REDIS"];
+
+if (string.IsNullOrWhiteSpace(redisConnection))
+    throw new InvalidOperationException("REDIS connection string is missing from environment variables.");
+
+builder.Services.AddStackExchangeRedisCache(options =>
+{
+    options.Configuration = redisConnection;
+    options.InstanceName = "RestaurantApplication:";
+});
+
 builder.Services.AddDbContext<ApplicationDBContext>(options => options.UseSqlServer(builder.Configuration["DB_CONNECTION_STRING"]));
 
 builder.Services
@@ -53,13 +64,21 @@ builder.Services.AddScoped<IUsersService, UsersService>();
 builder.Services.AddScoped<IUserRolesRepository, UserRolesRepository>();
 builder.Services.AddScoped<IUserRolesService, UserRolesService>();
 builder.Services.AddScoped<IPermissionService, PermissionService>();
+builder.Services.AddScoped<ICacheService, CacheService>();
 
 builder.Services.Configure<JWTSettings>(builder.Configuration.GetSection("JwtSettings"));
-var jwtSettings = builder.Configuration
-    .GetSection("JwtSettings")
-    .Get<JWTSettings>()
-    ?? throw new InvalidOperationException(
-        "JWTSettings configuration is missing.");
+
+var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JWTSettings>()
+    ?? throw new InvalidOperationException("JWTSettings configuration is missing.");
+
+if (string.IsNullOrWhiteSpace(jwtSettings.SecretKey))
+    throw new InvalidOperationException("JWT secret key is missing.");
+
+if (Encoding.UTF8.GetByteCount(jwtSettings.SecretKey) < 32)
+    throw new InvalidOperationException("JWT secret key must be at least 32 bytes for HS256.");
+
+if (jwtSettings.ExpirationMinutes <= 0)
+    throw new InvalidOperationException("JWT expiration must be greater than zero.");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
@@ -68,6 +87,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ValidateIssuer = true,
         ValidateAudience = true,
         ValidateLifetime = true,
+        ClockSkew = TimeSpan.Zero,
         ValidateIssuerSigningKey = true,
 
         ValidIssuer = jwtSettings.Issuer,

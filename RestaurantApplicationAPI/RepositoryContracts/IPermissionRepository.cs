@@ -20,5 +20,7 @@ namespace RestaurantApplicationAPI.RepositoryContracts
         public Task<ServiceResult<bool>> DeletePermissionAsync(Guid Id);
 
         public Task<ServiceResult<string>> CreatePermissionForRole(RolePermission rolePermission);
+
+        public Task<IList<string>> GetRoleIdsByPermissionIdAsync(Guid permissionId);
     }
 }

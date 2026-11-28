@@ -1,6 +1,5 @@
 ﻿using RestaurantApplicationAPI.DTO.Roles;
 using RestaurantApplicationAPI.Models;
-using RestaurantApplicationAPI.Repository;
 using RestaurantApplicationAPI.RepositoryContracts;
 using RestaurantApplicationAPI.ServiceContracts;
 using RestaurantApplicationAPI.Utilities;
@@ -12,15 +11,25 @@ namespace RestaurantApplicationAPI.Services
         private readonly IUserRolesRepository _userRolesRepository;
         private readonly IPermissionRepository _permissionRepository;
 
-        public UserRolesService(IUserRolesRepository userRolesRepository, IPermissionRepository permissionRepository)
+        private readonly ICacheService _cacheService;
+
+        public UserRolesService(IUserRolesRepository userRolesRepository, IPermissionRepository permissionRepository, ICacheService cacheService)
         {
             _userRolesRepository = userRolesRepository;
             _permissionRepository = permissionRepository;
+            _cacheService = cacheService;
         }
 
         public async Task<IList<UserRolesDTO>> GetAllRolesAsync()
         {
+            const string cacheKey = CachedKeys.AllRoles;
+
+            var cachedRoles = await _cacheService.GetAsync<List<UserRolesDTO>>(cacheKey);
+
             var allRoles = await _userRolesRepository.GetAllRolesAsync();
+
+            if (cachedRoles is not null)
+                return cachedRoles;
 
             List<UserRolesDTO> userRoles = new();
 
@@ -36,6 +45,8 @@ namespace RestaurantApplicationAPI.Services
                         }
                     );
             }
+
+            await _cacheService.SetAsync(cacheKey, userRoles);
 
             return userRoles;
         }
@@ -88,6 +99,13 @@ namespace RestaurantApplicationAPI.Services
 
         public async Task<ServiceResult<EditUserRoleDTO>> GetUserRoleDetailsAsync(string id)
         {
+            var cacheKey = CachedKeys.RoleDetails(id);
+
+            var cachedRole = await _cacheService.GetAsync<EditUserRoleDTO>(cacheKey);
+
+            if (cachedRole is not null)
+                return ServiceResult<EditUserRoleDTO>.SuccessResult(cachedRole);
+
             var result = await _userRolesRepository.GetRoleDetailsAsync(Guid.Parse(id));
 
             if (result.Data == null)
@@ -110,6 +128,8 @@ namespace RestaurantApplicationAPI.Services
                     editUserRole.Permissions.Add(permission.PermissionId, permission.Permission.Name);
                 }
             }
+
+            await _cacheService.SetAsync(cacheKey, editUserRole);
 
             return ServiceResult<EditUserRoleDTO>.SuccessResult(editUserRole);
         }
@@ -194,6 +214,9 @@ namespace RestaurantApplicationAPI.Services
                                     permissionId => existingRolePermissions.FirstOrDefault(rp => rp.PermissionId == permissionId)
                                     ?.Permission?.Name ?? string.Empty);
 
+            await _cacheService.RemoveAsync(CachedKeys.RoleDetails(id));
+            await _cacheService.RemoveAsync(CachedKeys.AllRoles);
+
             return ServiceResult<EditUserRoleDTO>.SuccessResult(userRole);
         }
 
@@ -231,6 +254,9 @@ namespace RestaurantApplicationAPI.Services
 
             if (!deleteResult.Success)
                 return ServiceResult<string>.FailureResult(deleteResult.Error ?? "Failed to delete the role.", deleteResult.StatusCode);
+
+            await _cacheService.RemoveAsync(CachedKeys.AllRoles);
+            await _cacheService.RemoveAsync(CachedKeys.RoleDetails(parsedRoleId.ToString()));
 
             return ServiceResult<string>.SuccessResult("Role deleted successfully.", ServiceResultStatus.Success);
         }

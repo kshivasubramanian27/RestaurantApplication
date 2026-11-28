@@ -10,13 +10,23 @@ namespace RestaurantApplicationAPI.Services
     {
         private readonly IPermissionRepository _permissionRepository;
 
-        public PermissionService(IPermissionRepository permissionRepository)
+        private readonly ICacheService _cacheService;
+
+        public PermissionService(IPermissionRepository permissionRepository, ICacheService cachedService)
         {
             _permissionRepository = permissionRepository;
+            _cacheService = cachedService;
         }
 
         public async Task<ServiceResult<IList<UserPermissionsDTO>>> GetAllPermissionsAsync()
         {
+            var cachedKey = CachedKeys.AllPermissions;
+
+            var cachedData = await _cacheService.GetAsync<IList<UserPermissionsDTO>>(cachedKey);
+
+            if (cachedData is not null)
+                return ServiceResult<IList<UserPermissionsDTO>>.SuccessResult(cachedData);
+
             var allPermissions = await _permissionRepository.GetAllPermissionsAsync();
 
             if (!allPermissions.Success)
@@ -33,6 +43,8 @@ namespace RestaurantApplicationAPI.Services
                     Description = permission.Description
                 });
             }
+
+            await _cacheService.SetAsync(cachedKey, permissions);
 
             return ServiceResult<IList<UserPermissionsDTO>>.SuccessResult(permissions);
         }
@@ -56,6 +68,9 @@ namespace RestaurantApplicationAPI.Services
 
             var result = await _permissionRepository.CreatePermissionAsync(newPermission);
 
+            if (result.Success)
+                await _cacheService.RemoveAsync(CachedKeys.AllPermissions);
+
             return result;
         }
 
@@ -63,6 +78,13 @@ namespace RestaurantApplicationAPI.Services
         {
             if (!Guid.TryParse(Id, out Guid permissionId))
                 return ServiceResult<EditUserPermissionDTO>.FailureResult("Invalid permission ID", ServiceResultStatus.Error);
+
+            var cachedKey = CachedKeys.PermissionDetails(Id);
+
+            var cachedData = await _cacheService.GetAsync<EditUserPermissionDTO>(cachedKey);
+
+            if (cachedData is not null)
+                return ServiceResult<EditUserPermissionDTO>.SuccessResult(cachedData);
 
             var permission = await _permissionRepository.GetPermissionDetailsAsync(Guid.Parse(Id));
 
@@ -81,6 +103,8 @@ namespace RestaurantApplicationAPI.Services
                 Name = permission.Data.Name,
                 Description = permission.Data.Description
             };
+
+            await _cacheService.SetAsync(cachedKey, permissionDTO);
 
             return ServiceResult<EditUserPermissionDTO>.SuccessResult(permissionDTO);
         }
@@ -129,15 +153,33 @@ namespace RestaurantApplicationAPI.Services
                 Description = result.Data.Description
             };
 
+            var roleIds = await _permissionRepository.GetRoleIdsByPermissionIdAsync(id);
+
+            await _cacheService.RemoveAsync(CachedKeys.AllPermissions);
+            await _cacheService.RemoveAsync(CachedKeys.PermissionDetails(id.ToString()));
+            await _cacheService.RemoveAsync(CachedKeys.AllRoles);
+
+            foreach (var roleId in roleIds)
+                await _cacheService.RemoveAsync(CachedKeys.RoleDetails(roleId));
+
             return ServiceResult<EditUserPermissionDTO>.SuccessResult(updatedDto);
         }
 
         public async Task<ServiceResult<bool>> DeletePermissionAsync(Guid id)
         {
+            var roleIds = await _permissionRepository.GetRoleIdsByPermissionIdAsync(id);
+
             var result = await _permissionRepository.DeletePermissionAsync(id);
 
             if (!result.Success)
                 return ServiceResult<bool>.FailureResult("Failed to delete permission", result.StatusCode);
+
+            await _cacheService.RemoveAsync(CachedKeys.AllPermissions);
+            await _cacheService.RemoveAsync(CachedKeys.PermissionDetails(id.ToString()));
+            await _cacheService.RemoveAsync(CachedKeys.AllRoles);
+
+            foreach (var roleId in roleIds)
+                await _cacheService.RemoveAsync(CachedKeys.RoleDetails(roleId));
 
             return ServiceResult<bool>.SuccessResult(true);
         }
