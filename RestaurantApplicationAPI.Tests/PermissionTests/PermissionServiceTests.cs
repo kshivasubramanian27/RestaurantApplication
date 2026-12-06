@@ -3,6 +3,7 @@ using Moq;
 using RestaurantApplicationAPI.DTO.Roles;
 using RestaurantApplicationAPI.Models;
 using RestaurantApplicationAPI.RepositoryContracts;
+using RestaurantApplicationAPI.ServiceContracts;
 using RestaurantApplicationAPI.Services;
 using RestaurantApplicationAPI.Utilities;
 
@@ -12,13 +13,15 @@ namespace RestaurantApplicationAPI.Tests.PermissionTests
     public class PermissionServiceTests
     {
         private Mock<IPermissionRepository> _repositoryMock = null!;
+        private Mock<ICacheService> _cacheServiceMock = null!;
         private PermissionService _service = null!;
 
         [SetUp]
         public void SetUp()
         {
             _repositoryMock = new Mock<IPermissionRepository>();
-            _service = new PermissionService(_repositoryMock.Object);
+            _cacheServiceMock = new Mock<ICacheService>();
+            _service = new PermissionService(_repositoryMock.Object, _cacheServiceMock.Object);
         }
 
         #region GetPermissionByNameAsync

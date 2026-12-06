@@ -7,6 +7,10 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using RestaurantApplicationAPI.Configuration;
 using RestaurantApplicationAPI.DBContext;
+using RestaurantApplicationAPI.Messaging.Contracts;
+using RestaurantApplicationAPI.Messaging.Inbox;
+using RestaurantApplicationAPI.Messaging.Outbox;
+using RestaurantApplicationAPI.Messaging.RabbitMQ;
 using RestaurantApplicationAPI.Middleware;
 using RestaurantApplicationAPI.Models;
 using RestaurantApplicationAPI.Repository;
@@ -49,6 +53,14 @@ builder.Services.AddStackExchangeRedisCache(options =>
     options.InstanceName = "RestaurantApplication:";
 });
 
+builder.Services.Configure<RabbitMQSettings>(options =>
+{
+    options.HostName = builder.Configuration["RABBITMQ_HOST"] ?? "localhost";
+    options.Port = int.Parse(builder.Configuration["RABBITMQ_PORT"] ?? "5672");
+    options.UserName = builder.Configuration["RABBITMQ_USERNAME"]!;
+    options.Password = builder.Configuration["RABBITMQ_PASSWORD"]!;
+});
+
 builder.Services.AddDbContext<ApplicationDBContext>(options => options.UseSqlServer(builder.Configuration["DB_CONNECTION_STRING"]));
 
 builder.Services
@@ -65,6 +77,18 @@ builder.Services.AddScoped<IUserRolesRepository, UserRolesRepository>();
 builder.Services.AddScoped<IUserRolesService, UserRolesService>();
 builder.Services.AddScoped<IPermissionService, PermissionService>();
 builder.Services.AddScoped<ICacheService, CacheService>();
+builder.Services.AddScoped<IOrderRepository, OrderRepository>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IOutboxRepository, OutboxRepository>();
+
+builder.Services.AddSingleton<RabbitMQConnection>();
+builder.Services.AddSingleton<RabbitMQTopology>();
+builder.Services.AddSingleton<RabbitMQRetryPublisher>();
+builder.Services.AddScoped<RabbitMQPublisher>();
+builder.Services.AddScoped<IMessagePublisher>(provider => provider.GetRequiredService<RabbitMQPublisher>());
+builder.Services.AddScoped<KitchenOrderProcessor>();
+builder.Services.AddHostedService<OutboxBackgroundService>();
+builder.Services.AddHostedService<KitchenOrderConsumer>();
 
 builder.Services.Configure<JWTSettings>(builder.Configuration.GetSection("JwtSettings"));
 

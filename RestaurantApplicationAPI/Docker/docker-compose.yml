@@ -1,0 +1,22 @@
+﻿services:
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: restaurant-rabbitmq
+    hostname: restaurant-rabbitmq
+
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+    environment:
+      RABBITMQ_DEFAULT_USER: restaurant
+      RABBITMQ_DEFAULT_PASS: restaurant123
+
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
